@@ -1,0 +1,14 @@
+# Job Search Agent - Python 3.11
+playwright==1.49.0
+beautifulsoup4==4.12.3
+psycopg2-binary==2.9.10
+SQLAlchemy==2.0.36
+pandas==2.2.3
+schedule==1.2.2
+openai==1.55.3
+google-generativeai==0.8.4
+python-dotenv==1.0.1
+pdfplumber==0.11.4
+alembic==1.14.1
+fastapi==0.115.6
+uvicorn[standard]==0.32.1

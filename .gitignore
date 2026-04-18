@@ -1,0 +1,14 @@
+.env
+**/.env
+frontend/.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+frontend/node_modules/
+frontend/dist/
