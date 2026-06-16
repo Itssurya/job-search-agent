@@ -16,10 +16,12 @@ LINKEDIN_JOBS = "https://www.linkedin.com/jobs/search/"
 LINKEDIN_PAST_24H = "&f_TPR=r86400"
 
 
-def search_linkedin(keywords: list, max_results: int = 25, past_24h_only: bool = True) -> list:
+def search_linkedin(keywords: list, max_results: int = 25, past_24h_only: bool = True, location: str = "") -> list:
     jobs = []
     query = " ".join(keywords)
     url = f"{LINKEDIN_JOBS}?keywords={quote_plus(query)}"
+    if location:
+        url += f"&location={quote_plus(location)}"
     if past_24h_only:
         url += LINKEDIN_PAST_24H
     try:
@@ -40,6 +42,9 @@ def search_linkedin(keywords: list, max_results: int = 25, past_24h_only: bool =
             link = a.get("href", "") if a else ""
             if link and not link.startswith("http"):
                 link = urljoin(LINKEDIN_BASE, link)
+            # Strip query parameters to avoid duplicate entries
+            if link and "?" in link:
+                link = link.split("?")[0]
             if not link or link in seen_links:
                 continue
             seen_links.add(link)

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Generator, List, Optional
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, create_engine, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
@@ -171,9 +171,13 @@ def mark_job_applied(job_id: int) -> bool:
 def get_jobs(limit: int = 200, applied: Optional[bool] = None):
     """Return jobs ordered by date_found desc. If applied is None, return all."""
     with session_scope() as session:
-        q = session.query(JobModel).order_by(JobModel.date_found.desc())
-        if applied is not None:
-            q = q.filter(JobModel.applied == applied)
+        q = session.query(JobModel)
+        if applied is True:
+            q = q.filter(JobModel.applied.is_(True))
+        elif applied is False:
+            # Treat NULL as not applied (legacy rows / odd imports)
+            q = q.filter(or_(JobModel.applied.is_(False), JobModel.applied.is_(None)))
+        q = q.order_by(JobModel.date_found.desc().nullslast(), JobModel.id.desc())
         rows = q.limit(limit).all()
         return [
             {
@@ -183,7 +187,7 @@ def get_jobs(limit: int = 200, applied: Optional[bool] = None):
                 "location": j.location,
                 "link": j.link,
                 "description": j.description,
-                "applied": j.applied,
+                "applied": bool(j.applied) if j.applied is not None else False,
                 "date_found": j.date_found.isoformat() if j.date_found else None,
             }
             for j in rows

@@ -176,7 +176,8 @@ There is a small **React (Vite)** UI in `frontend/`:
 ### Backend env vars (Render)
 
 - `API_SECRET` (same token you paste into the UI)
-- `FRONTEND_ORIGIN` = your Vercel URL, e.g. `https://your-app.vercel.app` (CORS)
+- `FRONTEND_ORIGIN` = comma-separated allowed origins; production: `https://your-app.vercel.app` (CORS). Local dev defaults include both `http://localhost:5173` and `http://127.0.0.1:5173`.
+- **Local UI:** leave `VITE_API_URL` unset so the Vite dev server proxies `/api` and `/v1` to `http://127.0.0.1:8000` (avoids CORS). Start API: `uvicorn api_server:app --host 0.0.0.0 --port 8000`.
 - `SCHEDULER_TZ` = e.g. `Asia/Kolkata` or `UTC` (must match what you expect for schedule times)
 
 ### DB migration (required once)

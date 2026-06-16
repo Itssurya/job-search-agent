@@ -12,10 +12,11 @@ NAUKRI_BASE = "https://www.naukri.com"
 NAUKRI_JOBS = "https://www.naukri.com/python-machine-learning-jobs"
 
 
-def search_naukri(keywords: list, max_results: int = 25, past_24h_only: bool = True) -> list:
+def search_naukri(keywords: list, max_results: int = 25, past_24h_only: bool = True, location: str = "") -> list:
     jobs = []
     query = "-".join(kw.lower().replace(" ", "-") for kw in keywords if kw.strip())
-    url = f"https://www.naukri.com/{quote_plus(query).replace('+', '-')}-jobs" if query else NAUKRI_JOBS
+    loc_part = f"-in-{location.lower().replace(' ', '-')}" if location else ""
+    url = f"https://www.naukri.com/{quote_plus(query).replace('+', '-')}-jobs{loc_part}" if query else NAUKRI_JOBS
     try:
         with get_browser() as browser:
             page = browser.new_page()
@@ -39,6 +40,9 @@ def search_naukri(keywords: list, max_results: int = 25, past_24h_only: bool = T
             link = a.get("href", "") if a else ""
             if link and not link.startswith("http"):
                 link = urljoin(NAUKRI_BASE, link)
+            # Strip query parameters
+            if link and "?" in link:
+                link = link.split("?")[0]
             if not link or link in seen_links or "naukri.com" not in link:
                 continue
             seen_links.add(link)

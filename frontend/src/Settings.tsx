@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiFetch, getApiBase } from "./api";
+import { apiFetch, getApiBase, getToken } from "./api";
 
 type Slot = { id?: number; hour: number; minute: number; enabled: boolean; label: string };
 
@@ -8,6 +8,7 @@ export function Settings() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [err, setErr] = useState<string>("");
   const [msg, setMsg] = useState<string>("");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
 
   const load = useCallback(async () => {
     setErr("");
@@ -27,15 +28,27 @@ export function Settings() {
 
   const cronHelp = useMemo(() => {
     const base = getApiBase();
-    return `Create a cron-job.org task that runs **every minute**:\n\nPOST ${base}/v1/run/schedule-tick?email_top=20\nHeader: Authorization: Bearer <API_SECRET>\n\nThe server compares the current time in ${tz} to your enabled slots and runs the scrape+email job at most once per minute when a slot matches.`;
+    return `Create a cron-job.org task that runs every minute:
+
+POST ${base}/v1/run/schedule-tick?email_top=20
+Header: Authorization: Bearer <API_SECRET>
+
+The server compares the current time in ${tz} to your enabled slots and runs scrape + email at most once per minute when a slot matches.`;
   }, [tz]);
+
+  const previewLines = useMemo(() => {
+    return slots
+      .filter((s) => s.enabled)
+      .map((s) => `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")} — ${s.label || "Run"}`)
+      .join("\n");
+  }, [slots]);
 
   function updateSlot(i: number, patch: Partial<Slot>) {
     setSlots((prev) => prev.map((s, idx) => (idx === i ? { ...s, ...patch } : s)));
   }
 
   function addSlot() {
-    setSlots((prev) => [...prev, { hour: 9, minute: 0, enabled: true, label: "New" }]);
+    setSlots((prev) => [...prev, { hour: 9, minute: 0, enabled: true, label: "New slot" }]);
   }
 
   function removeSlot(i: number) {
@@ -50,74 +63,164 @@ export function Settings() {
         method: "POST",
         body: JSON.stringify({ slots }),
       });
-      setMsg("Saved.");
+      setMsg("Settings saved.");
       await load();
     } catch (e: any) {
       setErr(String(e?.message || e));
     }
   }
 
+  async function uploadResume() {
+    if (!resumeFile) return;
+    setErr("");
+    setMsg("");
+    const formData = new FormData();
+    formData.append("file", resumeFile);
+    try {
+      const token = getToken();
+      const base = getApiBase();
+      const res = await fetch(`${base}/api/resume/upload`, {
+        method: "POST",
+        headers: token ? { "Authorization": `Bearer ${token}` } : {},
+        body: formData,
+      });
+      if (!res.ok) {
+        let msg = "Upload failed";
+        try {
+          const text = await res.text();
+          const json = JSON.parse(text);
+          if (json.detail) msg = json.detail;
+        } catch { /* ignore */ }
+        throw new Error(msg);
+      }
+      setMsg("Resume uploaded and matched successfully.");
+      setResumeFile(null);
+    } catch (e: any) {
+      setErr(String(e?.message || e));
+    }
+  }
+
   return (
-    <div className="card">
-      <h3 style={{ marginTop: 0 }}>Email schedule</h3>
-      <p className="muted">
-        Times are interpreted in timezone: <b>{tz}</b> (set <code>SCHEDULER_TZ</code> on Render, e.g.{" "}
-        <code>Asia/Kolkata</code>).
-      </p>
-
+    <>
       {err ? <p className="err">{err}</p> : null}
-      {msg ? <p className="muted">{msg}</p> : null}
+      {msg ? <p className="success">{msg}</p> : null}
 
-      <table>
-        <thead>
-          <tr>
-            <th>Hour (0–23)</th>
-            <th>Minute (0–59)</th>
-            <th>Enabled</th>
-            <th>Label</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {slots.map((s, i) => (
-            <tr key={`${i}-${s.hour}-${s.minute}`}>
-              <td>
-                <input type="number" min={0} max={23} value={s.hour} onChange={(e) => updateSlot(i, { hour: Number(e.target.value) })} />
-              </td>
-              <td>
-                <input type="number" min={0} max={59} value={s.minute} onChange={(e) => updateSlot(i, { minute: Number(e.target.value) })} />
-              </td>
-              <td>
-                <input type="checkbox" checked={s.enabled} onChange={(e) => updateSlot(i, { enabled: e.target.checked })} />
-              </td>
-              <td>
-                <input type="text" value={s.label} onChange={(e) => updateSlot(i, { label: e.target.value })} />
-              </td>
-              <td>
-                <button type="button" onClick={() => removeSlot(i)}>
-                  Remove
-                </button>
-              </td>
+      <div className="field">
+        <span className="field-label">Upload Resume</span>
+        <p className="field-hint" style={{ marginTop: 0 }}>
+          Upload a PDF or TXT resume to be used for strict job matching.
+        </p>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <input className="input" type="file" accept=".pdf,.txt" onChange={e => setResumeFile(e.target.files?.[0] || null)} />
+          <button className="btn btn-primary" type="button" onClick={() => void uploadResume()} disabled={!resumeFile}>
+            Upload Resume
+          </button>
+        </div>
+      </div>
+
+      <div className="field">
+        <span className="field-label">Timezone for schedule</span>
+        <p className="field-hint" style={{ marginTop: 0 }}>
+          Controlled by server env <code>SCHEDULER_TZ</code> (e.g. <code>Asia/Kolkata</code>). Current:{" "}
+          <strong>{tz}</strong>.
+        </p>
+      </div>
+
+      <div className="field">
+        <span className="field-label">Email run times</span>
+        <p className="field-hint" style={{ marginTop: 0 }}>
+          Add one or more local times. When external cron hits <code>/v1/run/schedule-tick</code> each minute, a run
+          fires if the clock matches an enabled slot.
+        </p>
+      </div>
+
+      <div className="table-wrap" style={{ marginBottom: 16 }}>
+        <table className="data">
+          <thead>
+            <tr>
+              <th>Hour</th>
+              <th>Minute</th>
+              <th>On</th>
+              <th>Label</th>
+              <th style={{ width: 90 }} />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {slots.map((s, i) => (
+              <tr key={`${i}-${s.hour}-${s.minute}`}>
+                <td>
+                  <input
+                    className="input"
+                    style={{ maxWidth: 88 }}
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={s.hour}
+                    onChange={(e) => updateSlot(i, { hour: Number(e.target.value) })}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    style={{ maxWidth: 88 }}
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={s.minute}
+                    onChange={(e) => updateSlot(i, { minute: Number(e.target.value) })}
+                  />
+                </td>
+                <td>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                    <input type="checkbox" checked={s.enabled} onChange={(e) => updateSlot(i, { enabled: e.target.checked })} />
+                    <span className="muted">Enabled</span>
+                  </label>
+                </td>
+                <td>
+                  <input className="input" type="text" value={s.label} onChange={(e) => updateSlot(i, { label: e.target.value })} />
+                </td>
+                <td>
+                  <button className="btn btn-text" type="button" onClick={() => removeSlot(i)}>
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-      <div className="row" style={{ marginTop: "0.75rem" }}>
-        <button type="button" onClick={addSlot}>
-          Add slot
+      <div className="row-inline" style={{ marginBottom: 20 }}>
+        <button className="btn" type="button" onClick={addSlot}>
+          Add time
         </button>
-        <button className="primary" type="button" onClick={() => void save()}>
-          Save schedule
+        <button className="btn btn-primary" type="button" onClick={() => void save()}>
+          Save changes
         </button>
       </div>
 
-      <div className="card" style={{ marginTop: "1rem", background: "#f8fafc" }}>
-        <h4 style={{ marginTop: 0 }}>Hosting note (Render + external cron)</h4>
-        <pre className="muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-          {cronHelp}
-        </pre>
+      <p className="section-kicker">Schedule preview</p>
+      <div className="preview-card">
+        <div className="preview-card-inner">
+          {previewLines ? (
+            <pre className="pre-block">{previewLines}</pre>
+          ) : (
+            <span className="muted">No enabled slots — enable at least one time to receive scheduled emails.</span>
+          )}
+        </div>
       </div>
-    </div>
+
+      <p className="section-kicker" style={{ marginTop: 24 }}>
+        Hosting &amp; cron
+      </p>
+      <div className="preview-card">
+        <p className="field-hint" style={{ margin: "0 0 10px" }}>
+          Point an external scheduler (cron-job.org) at your Render URL with the Bearer token.
+        </p>
+        <div className="preview-card-inner">
+          <pre className="pre-block">{cronHelp}</pre>
+        </div>
+      </div>
+    </>
   );
 }

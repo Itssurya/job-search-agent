@@ -17,14 +17,16 @@ from datetime import datetime
 from typing import List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi import Depends, FastAPI, HTTPException, Query, Security, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
+import shutil
+import os
 
 import database
 from agents.apply_agent import run_apply_agent
-from config import API_SECRET, FRONTEND_ORIGIN, SCHEDULER_TZ
+from config import API_SECRET, FRONTEND_ORIGINS, SCHEDULER_TZ
 from main import run_cron_daily
 
 logging.basicConfig(
@@ -68,10 +70,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Job Search Agent", version="1.1", lifespan=lifespan)
 
-_cors_origins = [FRONTEND_ORIGIN] if FRONTEND_ORIGIN else ["http://localhost:5173"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
+    allow_origins=FRONTEND_ORIGINS or ["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -158,10 +159,62 @@ def save_schedules(body: ScheduleSaveBody):
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+@app.post("/api/resume/upload", dependencies=[Depends(require_secret)])
+async def upload_resume(file: UploadFile = File(...)):
+    import config
+    file_location = f"uploaded_{file.filename}"
+    with open(file_location, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    
+    config.RESUME_PATH = file_location
+    
+    env_path = os.path.join(os.path.dirname(__file__), ".env")
+    if os.path.exists(env_path):
+        with open(env_path, "r") as f:
+            lines = f.readlines()
+        with open(env_path, "w") as f:
+            found = False
+            for line in lines:
+                if line.startswith("RESUME_PATH="):
+                    f.write(f"RESUME_PATH={file_location}\n")
+                    found = True
+                else:
+                    f.write(line)
+            if not found:
+                f.write(f"\nRESUME_PATH={file_location}\n")
+                
+    return {"message": "Resume uploaded successfully", "path": file_location}
+
+
+def _parse_applied_query(raw: Optional[str]) -> Optional[bool]:
+    """
+    Query-string booleans are unreliable across clients/proxies.
+    Accept: omit / empty / 'all' -> None; 'true'/'false'/0/1 -> bool.
+    """
+    if raw is None:
+        return None
+    s = str(raw).strip().lower()
+    if s in ("", "all", "any"):
+        return None
+    if s in ("true", "1", "yes", "on"):
+        return True
+    if s in ("false", "0", "no", "off"):
+        return False
+    raise HTTPException(
+        status_code=400,
+        detail="Invalid query parameter 'applied'. Use true, false, or omit for all jobs.",
+    )
+
+
 @app.get("/api/jobs", dependencies=[Depends(require_secret)])
-def list_jobs(limit: int = Query(100, ge=1, le=500), applied: Optional[bool] = Query(None)):
+def list_jobs(
+    limit: int = Query(100, ge=1, le=500),
+    applied: Optional[str] = Query(None, description="true | false | omit for all"),
+):
     database.connect_db()
-    return {"jobs": database.get_jobs(limit=limit, applied=applied)}
+    parsed = _parse_applied_query(applied)
+    jobs = database.get_jobs(limit=limit, applied=parsed)
+    return {"jobs": jobs, "count": len(jobs), "applied_filter": parsed}
 
 
 @app.post("/api/jobs/{job_id}/apply", dependencies=[Depends(require_secret)])

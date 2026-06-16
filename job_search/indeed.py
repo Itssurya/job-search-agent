@@ -12,10 +12,12 @@ INDEED_BASE = "https://www.indeed.com"
 INDEED_JOBS = "https://www.indeed.com/jobs"
 
 
-def search_indeed(keywords: list, max_results: int = 25) -> list:
+def search_indeed(keywords: list, max_results: int = 25, location: str = "") -> list:
     jobs = []
     query = " ".join(keywords)
     url = f"{INDEED_JOBS}?q={quote_plus(query)}"
+    if location:
+        url += f"&l={quote_plus(location)}"
     try:
         with get_browser() as browser:
             page = browser.new_page()
@@ -36,6 +38,9 @@ def search_indeed(keywords: list, max_results: int = 25) -> list:
             link = a.get("href", "") if a else ""
             if link and not link.startswith("http"):
                 link = urljoin(INDEED_BASE, link)
+            # Strip query parameters
+            if link and "?" in link:
+                link = link.split("?")[0]
             if not link or link in seen_links:
                 continue
             seen_links.add(link)

@@ -59,6 +59,9 @@ MODE_ALLOW = [s.strip().lower() for s in os.getenv("MODE_ALLOW", "").split(",") 
 # Resume path for matching (optional)
 RESUME_PATH = os.getenv("RESUME_PATH", "")
 
+# Candidate's Years of Experience (YoE) for strict job filtering
+CANDIDATE_YOE = os.getenv("CANDIDATE_YOE", "2")
+
 # Scheduler
 SCHEDULE_HOUR = int(os.getenv("SCHEDULE_HOUR", "9"))
 SCHEDULE_MINUTE = int(os.getenv("SCHEDULE_MINUTE", "0"))
@@ -66,7 +69,13 @@ SCHEDULE_MINUTE = int(os.getenv("SCHEDULE_MINUTE", "0"))
 # Optional: headless browser
 HEADLESS = os.getenv("HEADLESS", "true").lower() == "true"
 
-# CORS for dashboard (Vite dev default + production frontend)
-FRONTEND_ORIGIN = (os.getenv("FRONTEND_ORIGIN", "http://localhost:5173") or "").strip().rstrip("/")
+# CORS for dashboard: comma-separated origins (localhost vs 127.0.0.1 are different browsers).
+# Default includes common Vite dev/preview ports.
+_cors_raw = os.getenv(
+    "FRONTEND_ORIGIN",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+)
+FRONTEND_ORIGINS = [s.strip().rstrip("/") for s in _cors_raw.split(",") if s.strip()]
+FRONTEND_ORIGIN = FRONTEND_ORIGINS[0] if FRONTEND_ORIGINS else "http://localhost:5173"
 # IANA timezone for matching saved schedule slots (e.g. Asia/Kolkata, UTC)
 SCHEDULER_TZ = (os.getenv("SCHEDULER_TZ", "UTC") or "UTC").strip()

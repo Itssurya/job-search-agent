@@ -36,6 +36,7 @@ def run_search_agent(max_per_source: int = 25, return_new_jobs: bool = False):
     database.create_table()
     keywords = JOB_KEYWORDS or ["Python", "Machine Learning"]
 
+    primary_location = LOCATION_ALLOW[0] if LOCATION_ALLOW else ""
     all_jobs: List[dict] = []
     for name, search_fn, supports_24h in [
         ("LinkedIn", search_linkedin, True),
@@ -45,9 +46,9 @@ def run_search_agent(max_per_source: int = 25, return_new_jobs: bool = False):
     ]:
         try:
             if supports_24h:
-                jobs = search_fn(keywords, max_results=max_per_source, past_24h_only=PAST_24H_ONLY)
+                jobs = search_fn(keywords, max_results=max_per_source, past_24h_only=PAST_24H_ONLY, location=primary_location)
             else:
-                jobs = search_fn(keywords, max_results=max_per_source)
+                jobs = search_fn(keywords, max_results=max_per_source, location=primary_location)
             all_jobs.extend(jobs)
             logger.info("%s: found %d jobs", name, len(jobs))
         except Exception as e:

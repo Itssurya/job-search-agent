@@ -12,9 +12,11 @@ WELLFOUND_BASE = "https://wellfound.com"
 WELLFOUND_JOBS = "https://wellfound.com/jobs"
 
 
-def search_wellfound(keywords: list, max_results: int = 25, past_24h_only: bool = True) -> list:
+def search_wellfound(keywords: list, max_results: int = 25, past_24h_only: bool = True, location: str = "") -> list:
     jobs = []
     query = " ".join(keywords)
+    if location:
+        query += f" in {location}"
     url = f"{WELLFOUND_JOBS}?query={quote_plus(query)}"
     try:
         with get_browser() as browser:
@@ -33,6 +35,9 @@ def search_wellfound(keywords: list, max_results: int = 25, past_24h_only: bool 
             link = a.get("href", "")
             if link and not link.startswith("http"):
                 link = urljoin(WELLFOUND_BASE, link)
+            # Strip query parameters
+            if link and "?" in link:
+                link = link.split("?")[0]
             if not link or link in seen_links or "/jobs/" not in link:
                 continue
             # Use parent card text for "posted X ago" (Wellfound may show it in the card)

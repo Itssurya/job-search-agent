@@ -13,15 +13,18 @@ from config import (
     GEMINI_MODEL,
     OPENAI_API_KEY,
     RESUME_PATH,
+    CANDIDATE_YOE,
 )
 from utils.resume_matcher import load_resume_text
 
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "You are a job-relevance scorer. Given a job description and (optionally) the candidate's resume text, "
-    "output a single relevance score from 0 to 100. Consider: required skills match, experience level, domain "
-    "(e.g. Python, ML). Reply with ONLY the number, no explanation."
+    f"You are a strict job-relevance scorer. The candidate has exactly {CANDIDATE_YOE} Years of Experience (YoE). "
+    "Given a job description and the candidate's resume text, output a single relevance score from 0 to 100. "
+    f"Consider: required skills match with the resume, experience level (penalize or reject jobs requiring more than {CANDIDATE_YOE} YoE "
+    "or senior-level roles), and domain. The job MUST align closely with the provided resume "
+    f"and be suitable for someone with {CANDIDATE_YOE} YoE. Reply with ONLY the number, no explanation."
 )
 
 _quota_exceeded = False
